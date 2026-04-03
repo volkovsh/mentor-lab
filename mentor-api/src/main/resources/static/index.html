@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mentor Lab</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+        h1 { font-size: 1.25rem; }
+        section { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+        label { display: block; font-size: 0.85rem; margin-top: 0.5rem; }
+        input, select { width: 100%; max-width: 24rem; padding: 0.35rem; }
+        button { margin: 0.5rem 0.5rem 0 0; padding: 0.4rem 0.8rem; cursor: pointer; }
+        pre { background: #f4f4f4; padding: 0.75rem; overflow: auto; font-size: 0.8rem; }
+        .muted { color: #666; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+<h1>Mentor Lab</h1>
+<p class="muted">Работает и напрямую (8090), и через Gateway (8095). Документация API: <code>docs/BACKEND.md</code></p>
+
+<section>
+    <h2>Регистрация</h2>
+    <label>Email <input id="regEmail" type="email"></label>
+    <label>Пароль <input id="regPass" type="password"></label>
+    <label>Имя <input id="regName"></label>
+    <label>Роль
+        <select id="regRole">
+            <option value="STUDENT">STUDENT</option>
+            <option value="MENTOR">MENTOR</option>
+        </select>
+    </label>
+    <label>Специализация (для MENTOR) <input id="regSpec" placeholder="Java"></label>
+    <button type="button" id="btnReg">Зарегистрироваться</button>
+    <pre id="outReg" hidden></pre>
+</section>
+
+<section>
+    <h2>Вход</h2>
+    <label>Email <input id="loginEmail" type="email"></label>
+    <label>Пароль <input id="loginPass" type="password"></label>
+    <button type="button" id="btnLogin">Войти</button>
+    <button type="button" id="btnOut">Выйти</button>
+    <pre id="outLogin" hidden></pre>
+</section>
+
+<section>
+    <h2>Менторы</h2>
+    <button type="button" id="btnMentors">Список</button>
+    <pre id="outMentors" hidden></pre>
+</section>
+
+<section>
+    <h2>Подсказки по слотам (Resilience4j)</h2>
+    <label>Email ментора <input id="hintEmail" value="mentor@example.com"></label>
+    <button type="button" id="btnHints">Запросить</button>
+    <pre id="outHints" hidden></pre>
+</section>
+
+<section>
+    <h2>Бронь (только STUDENT + JWT)</h2>
+    <label>ID ментора <input id="mid" type="number" value="1"></label>
+    <label>Тема <input id="topic" value="Code review"></label>
+    <label>Слот (ISO) <input id="slot" placeholder="2026-12-01T15:00:00Z"></label>
+    <button type="button" id="btnBook">Создать</button>
+    <pre id="outBook" hidden></pre>
+</section>
+
+<script>
+    const $ = (id) => document.getElementById(id);
+    function token() { return localStorage.getItem('ml_jwt'); }
+    function setToken(t) { t ? localStorage.setItem('ml_jwt', t) : localStorage.removeItem('ml_jwt'); }
+
+    async function api(path, opts = {}) {
+        const h = { 'Content-Type': 'application/json', ...opts.headers };
+        const t = token();
+        if (t) h['Authorization'] = 'Bearer ' + t;
+        const r = await fetch(path, { ...opts, headers: h });
+        const text = await r.text();
+        let body; try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+        if (!r.ok) throw new Error(text);
+        return body;
+    }
+
+    $('btnReg').onclick = async () => {
+        try {
+            const body = await api('/api/auth/register', {
+                method: 'POST',
+                body: JSON.stringify({
+                    email: $('regEmail').value.trim(),
+                    password: $('regPass').value,
+                    displayName: $('regName').value.trim() || null,
+                    role: $('regRole').value,
+                    specialty: $('regSpec').value.trim() || null
+                })
+            });
+            $('outReg').hidden = false;
+            $('outReg').textContent = JSON.stringify(body, null, 2);
+        } catch (e) { alert(e.message); }
+    };
+
+    $('btnLogin').onclick = async () => {
+        try {
+            const body = await api('/api/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ email: $('loginEmail').value.trim(), password: $('loginPass').value })
+            });
+            setToken(body.token);
+            $('outLogin').hidden = false;
+            $('outLogin').textContent = JSON.stringify({ type: body.type, token: body.token?.slice(0, 30) + '…' }, null, 2);
+        } catch (e) { alert(e.message); }
+    };
+
+    $('btnOut').onclick = () => { setToken(null); $('outLogin').hidden = true; };
+
+    $('btnMentors').onclick = async () => {
+        try {
+            const body = await api('/api/mentors');
+            $('outMentors').hidden = false;
+            $('outMentors').textContent = JSON.stringify(body, null, 2);
+        } catch (e) { alert(e.message); }
+    };
+
+    $('btnHints').onclick = async () => {
+        try {
+            const q = encodeURIComponent($('hintEmail').value.trim());
+            const body = await api('/api/slots/hints?mentorEmail=' + q);
+            $('outHints').hidden = false;
+            $('outHints').textContent = JSON.stringify(body, null, 2);
+        } catch (e) { alert(e.message); }
+    };
+
+    $('btnBook').onclick = async () => {
+        try {
+            const body = await api('/api/bookings', {
+                method: 'POST',
+                body: JSON.stringify({
+                    mentorId: Number($('mid').value),
+                    topic: $('topic').value,
+                    slotStart: $('slot').value || new Date(Date.now() + 86400000).toISOString()
+                })
+            });
+            $('outBook').hidden = false;
+            $('outBook').textContent = JSON.stringify(body, null, 2);
+        } catch (e) { alert(e.message); }
+    };
+</script>
+</body>
+</html>

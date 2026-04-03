@@ -1,0 +1,66 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: mentor-api
+  datasource:
+    url: jdbc:postgresql://localhost:5434/mentor_db
+    username: mentor
+    password: mentor
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=800,expireAfterWrite=10m
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+  kafka:
+    bootstrap-servers: localhost:9093
+    consumer:
+      group-id: mentor-api
+
+mentorlab:
+  jwt:
+    secret: "MentorLabJwtSecret_Use256BitsMinimumForHS256_Algorithm_Key!!"
+    expiration-ms: 86400000
+  rabbit:
+    exchange: mentorlab.bookings
+    routing-key: booking.created
+  kafka:
+    topic: mentorlab.bookings
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      externalCalendar:
+        registerHealthIndicator: true
+        slidingWindowSize: 5
+        minimumNumberOfCalls: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,circuitbreakers
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.mentorlab: INFO

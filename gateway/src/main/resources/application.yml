@@ -1,0 +1,19 @@
+server:
+  port: 8095
+
+spring:
+  application:
+    name: mentor-gateway
+  cloud:
+    gateway:
+      routes:
+        - id: mentor-api
+          uri: ${MENTOR_API_URI:http://127.0.0.1:8090}
+          predicates:
+            - Path=/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
